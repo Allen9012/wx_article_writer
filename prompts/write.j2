@@ -1,0 +1,40 @@
+请根据以下大纲撰写完整的微信公众号文章。
+
+## 文章大纲
+{{ outline }}
+
+## 素材分析
+{{ analysis }}
+
+## 文章主题
+{{ topic }}
+
+## 风格要求
+{{ style }}
+
+## 目标字数
+约 {{ target_words }} 字
+
+{% if extra_requirements %}
+## 额外要求
+{{ extra_requirements }}
+{% endif %}
+
+{% if examples %}
+## 参考示例文章
+请模仿以下示例文章的写作风格、语气和表达方式：
+
+{% for example in examples %}
+---
+### 示例 {{ loop.index }}
+{{ example }}
+---
+{% endfor %}
+{% endif %}
+
+写作要求：
+1. 严格按照大纲结构撰写
+2. 语言自然流畅，符合公众号阅读习惯
+3. 段落之间过渡自然
+4. 适当使用小标题、加粗等排版元素
+5. 开头要有吸引力，结尾要有力量

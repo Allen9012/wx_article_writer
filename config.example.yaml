@@ -1,0 +1,22 @@
+# LLM 配置
+llm:
+  # 支持任何 OpenAI 兼容 API（DeepSeek / 通义千问 / 文心一言 / Moonshot 等）
+  base_url: "https://api.deepseek.com/v1"
+  api_key: "your-api-key-here"
+  model: "deepseek-chat"
+  temperature: 0.7
+  max_tokens: 4096
+
+# 文章生成配置
+article:
+  # 默认风格：formal / casual / storytelling
+  default_style: "formal"
+  # 目标字数范围
+  min_words: 800
+  max_words: 2000
+
+# 示例文章目录（用于 few-shot learning）
+examples_dir: "examples"
+
+# Prompt 模板目录
+prompts_dir: "prompts"

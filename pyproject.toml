@@ -1,0 +1,26 @@
+[project]
+name = "wx-article-writer"
+version = "0.1.0"
+description = "微信公众号文章生成 Agent"
+requires-python = ">=3.11"
+dependencies = [
+    "openai>=1.0",
+    "jinja2>=3.1",
+    "pyyaml>=6.0",
+    "pydantic>=2.0",
+    "pydantic-settings>=2.0",
+    "typer>=0.12",
+    "rich>=13.0",
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+]
+
+[project.scripts]
+wx-writer = "wx_writer.cli:app"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/wx_writer"]
