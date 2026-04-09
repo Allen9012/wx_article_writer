@@ -16,6 +16,7 @@ from wx_writer.pipeline.article import (
 )
 from wx_writer.pipeline.base import StepResult, StepStatus
 from wx_writer.prompts import PromptManager
+from wx_writer.scraper import save_article_as_example, scrape_wx_article
 
 app = FastAPI(title="微信公众号文章生成 Agent", version="0.1.0")
 
@@ -104,3 +105,73 @@ async def generate(req: GenerateRequest) -> GenerateResponse:
 @app.get("/health")
 async def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+# ---- 爬取相关 ----
+
+
+class ScrapeRequest(BaseModel):
+    """文章爬取请求"""
+
+    urls: list[str] = Field(..., description="微信公众号文章链接列表")
+    save: bool = Field(default=True, description="是否保存到 examples 目录")
+
+
+class ScrapedArticleResponse(BaseModel):
+    """单篇爬取结果"""
+
+    url: str
+    title: str = ""
+    account: str = ""
+    author: str = ""
+    word_count: int = 0
+    content: str = ""
+    saved_path: str = ""
+    error: str = ""
+
+
+class ScrapeResponse(BaseModel):
+    """爬取响应"""
+
+    articles: list[ScrapedArticleResponse] = Field(default_factory=list)
+    success_count: int = 0
+    total: int = 0
+
+
+@app.post("/scrape", response_model=ScrapeResponse)
+async def scrape(req: ScrapeRequest) -> ScrapeResponse:
+    """爬取微信公众号文章并保存为示例"""
+    if not _cfg:
+        raise HTTPException(status_code=500, detail="服务未初始化")
+
+    examples_dir = Path.cwd() / _cfg.examples_dir
+    articles: list[ScrapedArticleResponse] = []
+    success_count = 0
+
+    for url in req.urls:
+        try:
+            article = await scrape_wx_article(url)
+            saved_path = ""
+            if req.save:
+                filepath = save_article_as_example(article, examples_dir)
+                saved_path = str(filepath)
+            success_count += 1
+            articles.append(
+                ScrapedArticleResponse(
+                    url=url,
+                    title=article.title,
+                    account=article.account,
+                    author=article.author,
+                    word_count=len(article.content),
+                    content=article.content,
+                    saved_path=saved_path,
+                )
+            )
+        except Exception as e:
+            articles.append(ScrapedArticleResponse(url=url, error=str(e)))
+
+    return ScrapeResponse(
+        articles=articles,
+        success_count=success_count,
+        total=len(req.urls),
+    )

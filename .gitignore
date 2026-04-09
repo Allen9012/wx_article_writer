@@ -16,5 +16,9 @@ build/
 # Config with secrets
 config.yaml
 
+# 示例文章（爬取的公众号内容，不入库）
+examples/*.md
+examples/*.txt
+
 # Ruff cache
 .ruff_cache/

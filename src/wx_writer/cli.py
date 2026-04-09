@@ -1,4 +1,9 @@
-"""CLI 入口"""
+"""CLI 入口
+
+子命令：
+  generate  根据素材生成公众号文章
+  scrape    爬取微信公众号文章作为示例
+"""
 
 from __future__ import annotations
 
@@ -19,8 +24,10 @@ from wx_writer.pipeline.article import (
 )
 from wx_writer.pipeline.base import StepResult, StepStatus
 from wx_writer.prompts import PromptManager
+from wx_writer.scraper import save_article_as_example, scrape_wx_article
 
-app = typer.Typer(help="微信公众号文章生成 Agent")
+# invoke_without_command=True 让无子命令时显示 help
+app = typer.Typer(help="微信公众号文章生成 Agent", invoke_without_command=True)
 console = Console()
 
 STEP_LABELS = {
@@ -35,6 +42,9 @@ def _resolve_dir(base: Path, rel: str) -> Path:
     """解析相对路径，基于配置文件所在目录"""
     p = Path(rel)
     return p if p.is_absolute() else base / p
+
+
+# ---- generate 子命令 ----
 
 
 @app.command()
@@ -61,7 +71,6 @@ def generate(
         console.print("[red]错误：请先在 config.yaml 中配置 LLM API Key[/red]")
         raise typer.Exit(1)
 
-    # 解析目录路径
     base_dir = config_path.parent if config_path else Path.cwd()
     prompts_dir = _resolve_dir(base_dir, cfg.prompts_dir)
     examples_dir = _resolve_dir(base_dir, cfg.examples_dir)
@@ -118,7 +127,6 @@ async def _run_pipeline(
 
         results = await pipeline.run(ctx, on_step_start=on_start, on_step_done=on_done)
 
-    # 输出结果
     final = results[-1] if results else None
     if final and final.status == StepStatus.COMPLETED:
         article = final.output
@@ -131,6 +139,56 @@ async def _run_pipeline(
     else:
         console.print(f"\n[red]生成失败: {final.error if final else '未知错误'}[/red]")
         raise typer.Exit(1)
+
+
+# ---- scrape 子命令 ----
+
+
+@app.command()
+def scrape(
+    urls: list[str] = typer.Argument(..., help="微信公众号文章链接，支持多个"),
+    config_path: Path | None = typer.Option(
+        None, "--config", "-c", help="配置文件路径"
+    ),
+    examples_dir: Path | None = typer.Option(
+        None, "--dir", "-d", help="保存目录（默认使用配置中的 examples_dir）"
+    ),
+    show: bool = typer.Option(False, "--show", help="爬取后在终端显示文章内容"),
+) -> None:
+    """爬取微信公众号文章，保存为示例供生成时参考"""
+    cfg = AppConfig.load(config_path)
+    base_dir = config_path.parent if config_path else Path.cwd()
+    save_dir = examples_dir or _resolve_dir(base_dir, cfg.examples_dir)
+
+    asyncio.run(_run_scrape(urls, save_dir, show))
+
+
+async def _run_scrape(urls: list[str], save_dir: Path, show: bool) -> None:
+    success_count = 0
+    for url in urls:
+        console.print(f"\n[bold]正在爬取:[/bold] {url}")
+        try:
+            article = await scrape_wx_article(url)
+            filepath = save_article_as_example(article, save_dir)
+            success_count += 1
+            console.print(f"  [green]标题:[/green] {article.title}")
+            console.print(f"  [green]公众号:[/green] {article.account}")
+            console.print(f"  [green]字数:[/green] {len(article.content)} 字")
+            console.print(f"  [green]已保存:[/green] {filepath}")
+            if show:
+                console.print()
+                console.print(
+                    Panel(
+                        article.content[:2000]
+                        + ("..." if len(article.content) > 2000 else ""),
+                        title=article.title,
+                        border_style="cyan",
+                    )
+                )
+        except Exception as e:
+            console.print(f"  [red]爬取失败:[/red] {e}")
+
+    console.print(f"\n[bold]完成:[/bold] 成功 {success_count}/{len(urls)} 篇")
 
 
 if __name__ == "__main__":
