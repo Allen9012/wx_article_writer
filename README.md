@@ -95,6 +95,8 @@ curl -X POST http://localhost:8000/generate \
 
 在 `examples/` 目录下放入 `.md` 或 `.txt` 格式的示例文章，生成时会自动注入到 prompt 中，让 LLM 模仿你的写作风格。
 
+可以手动编写，也可以用 `wx-writer scrape` 命令从已有公众号文章中抓取，详见 [SKILL.md](./SKILL.md)。
+
 ## License
 
 MIT
