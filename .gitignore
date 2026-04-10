@@ -20,5 +20,8 @@ config.yaml
 examples/*.md
 examples/*.txt
 
+# 生成的文章输出（不入库）
+output/*.md
+
 # Ruff cache
 .ruff_cache/

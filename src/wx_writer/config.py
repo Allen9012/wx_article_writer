@@ -33,6 +33,7 @@ class AppConfig(BaseModel):
     llm: LLMConfig = Field(default_factory=LLMConfig)
     article: ArticleConfig = Field(default_factory=ArticleConfig)
     examples_dir: str = "examples"
+    output_dir: str = "output"
     prompts_dir: str = "prompts"
 
     @classmethod
