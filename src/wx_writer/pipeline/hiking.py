@@ -265,7 +265,7 @@ def build_hiking_context(hiking_input: HikingInput) -> PipelineContext:
         "itinerary": [
             {
                 "label": day.label,
-                "items": [{"time": it.time, "desc": it.desc} for it in day.items],
+                "steps": [{"time": it.time, "desc": it.desc} for it in day.items],
             }
             for day in hiking_input.itinerary
         ],

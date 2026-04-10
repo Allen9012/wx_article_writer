@@ -17,6 +17,8 @@
 ### 第二部分：目的地介绍
 - 1-2 段目的地科普，让读者了解这个地方的特别之处
 - 语气自然，不要百科式堆砌，像朋友在给你种草
+- 可以加入出发交通、到达体验等生活化细节，拉近距离感
+- 风格参考：「从五角场出发，四十分钟就能到达草莓园（别堵，球球了！这路况比我的人生还难预料）！浠沅农场说是5个年轻人开的农场，那年轻人必然懂年轻人！尽情摘（chi），懂我的意思吧！」
 
 {% if location_intro %}
 目的地资料：{{ location_intro }}
@@ -29,14 +31,19 @@
 
 ### 第四部分：活动信息卡
 
+请根据以下线路信息，结合上文亮点描述的实际内容，智能生成活动信息卡。
+爬升和预计用时仅在有值时才展示，不要凭空编造。
+信息卡末尾请用一句轻松口语化的话概括线路特点，帮读者快速判断是否适合自己。
+风格参考：「这长度，这爬升，难道你还不相信是0颗星？纯小白友好线路！！」「本条线徒步简单，体验丰富，适合新手！」
+
 ```
 活动时间：{{ date }}
 出队人数：{{ team_size }}
-线路强度：{{ intensity }}
-线路难度：{{ difficulty }}
+{% if intensity %}线路强度：{{ intensity }}{% endif %}
+{% if difficulty %}线路难度：{{ difficulty }}{% endif %}
 趣味程度：{{ fun_rating }}
 风景指数：{{ scenery_rating }}
-徒步里程：{{ distance }}
+{% if distance %}徒步里程：{{ distance }}{% endif %}
 {% if elevation %}爬升：{{ elevation }}{% endif %}
 {% if duration %}预计用时：{{ duration }}{% endif %}
 ```
@@ -53,7 +60,7 @@
 {% for day in itinerary %}
 **{{ day.label }}**
 
-{% for item in day.items %}
+{% for item in day.steps %}
 {{ item.time }} {{ item.desc }}
 {% endfor %}
 
@@ -70,17 +77,24 @@
 
 ### 第七部分：费用说明
 
+以下价格部分，常规价、馒头价/集赞价三行需要居中显示、字号稍大，突出价格信息。
+
 常规价：{{ price_normal }}
-{% if price_member %}馒头价：{{ price_member }}{% endif %}
-{% if member_rule %}{{ member_rule }}{% endif %}
-{% if share_rule %}{{ share_rule }}{% endif %}
+{% if price_member %}馒头价/集赞价：{{ price_member }}{% endif %}
+馒头价：走过脆弱馒头2条线及以上的馒头们 / 萤火虫会员，在转发本推送后 凭转发截图可按此价格缴纳团费
+集赞价：转发推送到朋友圈，集满5赞，凭截图可享受优惠
 
 【费用包含】
+· 交通：全程包车费用及司机食宿费用
+· 领队：领队全程陪同
+· 保险：全国旅游平安意外险
+· 医疗：常用急救药品等
 {% for item in fee_included %}
 · {{ item }}
 {% endfor %}
 
 【费用不含】
+· 个人腐败费用
 {% for item in fee_excluded %}
 · {{ item }}
 {% endfor %}

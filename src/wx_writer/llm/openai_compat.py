@@ -21,6 +21,7 @@ class OpenAICompatLLM(BaseLLM):
         self._client = AsyncOpenAI(
             base_url=config.base_url,
             api_key=config.api_key,
+            timeout=300.0,
         )
 
     async def chat(
