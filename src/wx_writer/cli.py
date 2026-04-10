@@ -1,16 +1,20 @@
 """CLI 入口
 
 子命令：
-  generate  根据素材生成公众号文章
+  generate  根据素材生成公众号文章（支持 --preset 切换模板）
   scrape    爬取微信公众号文章作为示例
 """
 
 from __future__ import annotations
 
 import asyncio
+import re
+import time
 from pathlib import Path
+from typing import Any
 
 import typer
+import yaml
 from rich.console import Console
 from rich.panel import Panel
 from rich.progress import Progress, SpinnerColumn, TextColumn
@@ -22,7 +26,16 @@ from wx_writer.pipeline.article import (
     build_context,
     create_article_pipeline,
 )
-from wx_writer.pipeline.base import StepResult, StepStatus
+from wx_writer.pipeline.base import Pipeline, PipelineContext, StepResult, StepStatus
+from wx_writer.pipeline.hiking import (
+    HikingInput,
+    ItineraryDay,
+    ItineraryItem,
+    LeaderContact,
+    LeaderProfile,
+    build_hiking_context,
+    create_hiking_pipeline,
+)
 from wx_writer.prompts import PromptManager
 from wx_writer.scraper import save_article_as_example, scrape_wx_article
 
@@ -35,7 +48,12 @@ STEP_LABELS = {
     "outline": "📝 大纲生成",
     "write": "✍️  正文撰写",
     "polish": "✨ 润色排版",
+    "highlights": "🏔️  亮点文案",
+    "assemble": "📋 全文组装",
 }
+
+# 已注册的 preset 列表
+AVAILABLE_PRESETS = ("hiking",)
 
 
 def _resolve_dir(base: Path, rel: str) -> Path:
@@ -44,12 +62,21 @@ def _resolve_dir(base: Path, rel: str) -> Path:
     return p if p.is_absolute() else base / p
 
 
+def _auto_output_path(base_dir: Path, output_dir_rel: str, topic: str) -> Path:
+    """生成自动输出文件路径"""
+    output_dir = _resolve_dir(base_dir, output_dir_rel)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    safe_topic = re.sub(r"[^\w\u4e00-\u9fff]", "_", topic)[:30]
+    timestamp = time.strftime("%Y%m%d_%H%M%S")
+    return output_dir / f"{timestamp}_{safe_topic}.md"
+
+
 # ---- generate 子命令 ----
 
 
 @app.command()
 def generate(
-    topic: str = typer.Argument(..., help="文章主题"),
+    topic: str = typer.Argument("", help="文章主题（使用 preset 时可省略）"),
     key_points: list[str] | None = typer.Option(
         None, "--point", "-p", help="关键要点，可多次指定"
     ),
@@ -59,6 +86,12 @@ def generate(
     ),
     words: int = typer.Option(1500, "--words", "-w", help="目标字数"),
     extra: str = typer.Option("", "--extra", "-e", help="额外要求"),
+    preset: str | None = typer.Option(
+        None, "--preset", help=f"使用预设模板: {', '.join(AVAILABLE_PRESETS)}"
+    ),
+    input_file: Path | None = typer.Option(
+        None, "--input", "-i", help="YAML 输入文件（配合 --preset 使用）"
+    ),
     config_path: Path | None = typer.Option(
         None, "--config", "-c", help="配置文件路径"
     ),
@@ -75,16 +108,188 @@ def generate(
     prompts_dir = _resolve_dir(base_dir, cfg.prompts_dir)
     examples_dir = _resolve_dir(base_dir, cfg.examples_dir)
 
-    article_input = ArticleInput(
-        topic=topic,
-        key_points=key_points,
-        background=background,
-        style=style,
-        target_words=words,
-        extra_requirements=extra,
+    if preset:
+        # preset 模式：从 YAML 文件加载结构化输入
+        if preset not in AVAILABLE_PRESETS:
+            console.print(
+                f"[red]错误：未知 preset '{preset}'，"
+                f"可选: {', '.join(AVAILABLE_PRESETS)}[/red]"
+            )
+            raise typer.Exit(1)
+
+        if not input_file:
+            console.print(
+                "[red]错误：使用 --preset 时必须通过 --input 指定 YAML 输入文件[/red]"
+            )
+            template_path = prompts_dir / "presets" / preset / "input_template.yaml"
+            if template_path.exists():
+                console.print(f"[dim]参考模板: {template_path}[/dim]")
+            raise typer.Exit(1)
+
+        asyncio.run(
+            _run_preset(cfg, preset, input_file, prompts_dir, examples_dir, output)
+        )
+    else:
+        # 通用模式
+        if not topic:
+            console.print("[red]错误：请提供文章主题[/red]")
+            raise typer.Exit(1)
+
+        if output is None:
+            output = _auto_output_path(base_dir, cfg.output_dir, topic)
+
+        article_input = ArticleInput(
+            topic=topic,
+            key_points=key_points,
+            background=background,
+            style=style,
+            target_words=words,
+            extra_requirements=extra,
+        )
+        asyncio.run(
+            _run_pipeline(cfg, prompts_dir, examples_dir, article_input, output)
+        )
+
+
+# ---- preset 执行 ----
+
+
+def _parse_hiking_input(raw: dict[str, Any]) -> HikingInput:
+    """从 YAML dict 解析 HikingInput"""
+    itinerary = []
+    for day_raw in raw.get("itinerary", []):
+        items = [
+            ItineraryItem(time=str(it["time"]), desc=it["desc"])
+            for it in day_raw.get("items", [])
+        ]
+        itinerary.append(ItineraryDay(label=day_raw["label"], items=items))
+
+    leader_profiles = [
+        LeaderProfile(
+            name=lp["name"],
+            tagline=lp.get("tagline", ""),
+            wechat=lp.get("wechat", ""),
+        )
+        for lp in raw.get("leader_profiles", [])
+    ]
+
+    leader_contacts = [
+        LeaderContact(name=lc["name"], wechat=lc["wechat"])
+        for lc in raw.get("leader_contacts", [])
+    ]
+
+    return HikingInput(
+        topic=raw["topic"],
+        location=raw["location"],
+        date=raw["date"],
+        trip_type=raw.get("trip_type", "轻装"),
+        highlights=raw.get("highlights", []),
+        location_intro=raw.get("location_intro", ""),
+        team_size=raw.get("team_size", ""),
+        intensity=raw.get("intensity", "★"),
+        difficulty=raw.get("difficulty", "★"),
+        fun_rating=raw.get("fun_rating", "★★★★★"),
+        scenery_rating=raw.get("scenery_rating", "★★★★★"),
+        distance=raw.get("distance", ""),
+        elevation=raw.get("elevation", ""),
+        duration=raw.get("duration", ""),
+        notes=raw.get("notes", []),
+        itinerary=itinerary,
+        leader_profiles=leader_profiles,
+        leader_contacts=leader_contacts,
+        price_normal=str(raw.get("price_normal", "")),
+        price_member=str(raw.get("price_member", "")),
+        member_rule=raw.get("member_rule", ""),
+        share_rule=raw.get("share_rule", ""),
+        fee_included=raw.get("fee_included", []),
+        fee_excluded=raw.get("fee_excluded", []),
+        signup_deadline=raw.get("signup_deadline", ""),
+        signup_note=raw.get("signup_note", ""),
+        payment_hours=raw.get("payment_hours", "24小时"),
+        refund_policy=raw.get("refund_policy", []),
+        extra_requirements=raw.get("extra_requirements", ""),
     )
 
-    asyncio.run(_run_pipeline(cfg, prompts_dir, examples_dir, article_input, output))
+
+async def _run_preset(
+    cfg: AppConfig,
+    preset: str,
+    input_file: Path,
+    prompts_dir: Path,
+    examples_dir: Path,
+    output: Path | None,
+) -> None:
+    """执行 preset 流水线"""
+    # 加载 YAML 输入
+    with input_file.open("r", encoding="utf-8") as f:
+        raw = yaml.safe_load(f) or {}
+
+    llm = OpenAICompatLLM(cfg.llm)
+    prompt_mgr = PromptManager(prompts_dir, examples_dir)
+
+    pipeline: Pipeline
+    ctx: PipelineContext
+    topic: str
+
+    if preset == "hiking":
+        hiking_input = _parse_hiking_input(raw)
+        topic = hiking_input.topic
+        pipeline = create_hiking_pipeline(llm, prompt_mgr)
+        ctx = build_hiking_context(hiking_input)
+    else:
+        console.print(f"[red]未知 preset: {preset}[/red]")
+        raise typer.Exit(1)
+
+    # 自动输出路径
+    if output is None:
+        base_dir = Path.cwd()
+        output = _auto_output_path(base_dir, cfg.output_dir, topic)
+
+    console.print(
+        Panel(
+            f"主题: {topic}\n预设: {preset}",
+            title="🚀 开始生成文章",
+        )
+    )
+
+    with Progress(
+        SpinnerColumn(),
+        TextColumn("[progress.description]{task.description}"),
+        console=console,
+    ) as progress:
+        current_task = None
+
+        async def on_start(name: str, idx: int) -> None:
+            nonlocal current_task
+            label = STEP_LABELS.get(name, name)
+            current_task = progress.add_task(f"{label}...", total=None)
+
+        async def on_done(result: StepResult, idx: int) -> None:
+            if current_task is not None:
+                label = STEP_LABELS.get(result.step_name, result.step_name)
+                if result.status == StepStatus.COMPLETED:
+                    progress.update(
+                        current_task, description=f"{label} ✅", completed=True
+                    )
+                else:
+                    progress.update(
+                        current_task, description=f"{label} ❌ {result.error}"
+                    )
+
+        results = await pipeline.run(ctx, on_step_start=on_start, on_step_done=on_done)
+
+    final = results[-1] if results else None
+    if final and final.status == StepStatus.COMPLETED:
+        article = final.output
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(article, encoding="utf-8")
+        console.print(f"\n[green]文章已保存到: {output}[/green]")
+    else:
+        console.print(f"\n[red]生成失败: {final.error if final else '未知错误'}[/red]")
+        raise typer.Exit(1)
+
+
+# ---- 通用 pipeline 执行 ----
 
 
 async def _run_pipeline(
@@ -131,6 +336,7 @@ async def _run_pipeline(
     if final and final.status == StepStatus.COMPLETED:
         article = final.output
         if output:
+            output.parent.mkdir(parents=True, exist_ok=True)
             output.write_text(article, encoding="utf-8")
             console.print(f"\n[green]文章已保存到: {output}[/green]")
         else:
