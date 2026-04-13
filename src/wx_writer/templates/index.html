@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="card">
+  <h2>上传素材文件</h2>
+  <form hx-post="/upload"
+        hx-target="#main-content"
+        hx-swap="innerHTML"
+        hx-encoding="multipart/form-data"
+        hx-indicator="#upload-btn">
+    <div class="upload-zone" id="drop-zone" onclick="document.getElementById('file-input').click()">
+      <div class="icon">📄</div>
+      <p id="file-label">点击选择文件，或拖拽到此处</p>
+      <div class="formats">支持格式：Markdown (.md) / PDF (.pdf) / 文本 (.txt) / YAML (.yaml, .yml)</div>
+      <input type="file"
+             id="file-input"
+             name="file"
+             accept=".md,.pdf,.txt,.yaml,.yml"
+             style="display:none"
+             required>
+    </div>
+    <div style="margin-top: 1rem; text-align: right;">
+      <button type="submit" class="btn btn-primary" id="upload-btn">
+        <span class="btn-text">提取信息</span>
+        <span class="htmx-indicator"><span class="spinner"></span> AI 正在提取...</span>
+      </button>
+    </div>
+  </form>
+</div>
+
+<div class="card">
+  <h2>使用说明</h2>
+  <ol style="padding-left: 1.25rem; font-size: 0.875rem; color: var(--text-muted);">
+    <li style="margin-bottom: 0.5rem;"><strong>上传文件</strong> — 支持 Markdown、PDF、纯文本、YAML 格式的活动素材</li>
+    <li style="margin-bottom: 0.5rem;"><strong>AI 提取</strong> — 自动从文件中提取结构化信息（YAML 文件直接解析，无需 AI）</li>
+    <li style="margin-bottom: 0.5rem;"><strong>补全信息</strong> — 对 AI 无法提取的字段，在页面上逐一填写</li>
+    <li><strong>生成文章</strong> — 确认信息后一键生成微信公众号推文</li>
+  </ol>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // 文件选择后显示文件名
+  document.getElementById('file-input').addEventListener('change', function(e) {
+    const label = document.getElementById('file-label');
+    if (this.files.length > 0) {
+      label.textContent = '已选择: ' + this.files[0].name;
+      label.style.color = 'var(--primary)';
+    }
+  });
+
+  // 拖拽上传
+  const zone = document.getElementById('drop-zone');
+  zone.addEventListener('dragover', function(e) {
+    e.preventDefault();
+    this.classList.add('dragover');
+  });
+  zone.addEventListener('dragleave', function() {
+    this.classList.remove('dragover');
+  });
+  zone.addEventListener('drop', function(e) {
+    e.preventDefault();
+    this.classList.remove('dragover');
+    const input = document.getElementById('file-input');
+    input.files = e.dataTransfer.files;
+    input.dispatchEvent(new Event('change'));
+  });
+</script>
+{% endblock %}

@@ -641,5 +641,24 @@ async def _run_scrape(urls: list[str], save_dir: Path, show: bool) -> None:
     console.print(f"\n[bold]完成:[/bold] 成功 {success_count}/{len(urls)} 篇")
 
 
+@app.command()
+def web(
+    host: str = typer.Option("127.0.0.1", "--host", "-h", help="监听地址"),
+    port: int = typer.Option(8000, "--port", "-p", help="监听端口"),
+) -> None:
+    """启动交互式 Web 界面"""
+    import uvicorn
+
+    console.print(
+        Panel(
+            f"Web 界面启动中...\n"
+            f"地址: [bold]http://{host}:{port}[/bold]\n"
+            f"按 Ctrl+C 停止",
+            title="🌐 交互式 Web 界面",
+        )
+    )
+    uvicorn.run("wx_writer.api:app", host=host, port=port, reload=False)
+
+
 if __name__ == "__main__":
     app()

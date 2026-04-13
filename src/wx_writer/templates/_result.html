@@ -1,0 +1,35 @@
+{# 生成结果页 #}
+
+<div class="card">
+  <h2>生成完成</h2>
+  <div style="display: flex; gap: 0.5rem; margin-bottom: 1rem;">
+    <span class="badge badge-success">生成成功</span>
+  </div>
+
+  {# 步骤回顾 #}
+  <ul class="steps-list">
+    {% for step in steps %}
+    <li>
+      {% if step.status == 'completed' %}
+        <span style="color: var(--success);">✓</span>
+      {% else %}
+        <span style="color: var(--danger);">✗</span>
+      {% endif %}
+      <span>{{ step.name }}</span>
+    </li>
+    {% endfor %}
+  </ul>
+
+  <div style="margin-top: 0.75rem; font-size: 0.875rem; color: var(--text-muted);">
+    已保存到: <code>{{ output_path }}</code>
+  </div>
+</div>
+
+<div class="card">
+  <h2>文章预览</h2>
+  <div class="article-preview">{{ article }}</div>
+</div>
+
+<div style="text-align: center; margin-top: 1rem;">
+  <a href="/" class="btn btn-secondary">生成新文章</a>
+</div>

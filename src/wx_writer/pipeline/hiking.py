@@ -290,3 +290,62 @@ def build_hiking_context(hiking_input: HikingInput) -> PipelineContext:
         "extra_requirements": hiking_input.extra_requirements,
     }
     return PipelineContext(raw_input=raw)
+
+
+def parse_hiking_input(raw: dict) -> HikingInput:
+    """从 dict（通常来自 YAML 解析）构建 HikingInput"""
+    from typing import Any
+
+    itinerary = []
+    for day_raw in raw.get("itinerary", []):
+        items = [
+            ItineraryItem(time=str(it["time"]), desc=it["desc"])
+            for it in day_raw.get("items", [])
+        ]
+        itinerary.append(ItineraryDay(label=day_raw["label"], items=items))
+
+    leader_profiles = [
+        LeaderProfile(
+            name=lp["name"],
+            tagline=lp.get("tagline", ""),
+            wechat=lp.get("wechat", ""),
+        )
+        for lp in raw.get("leader_profiles", [])
+    ]
+
+    leader_contacts = [
+        LeaderContact(name=lc["name"], wechat=lc["wechat"])
+        for lc in raw.get("leader_contacts", [])
+    ]
+
+    return HikingInput(
+        topic=raw["topic"],
+        location=raw["location"],
+        date=raw["date"],
+        trip_type=raw.get("trip_type", "轻装"),
+        highlights=raw.get("highlights", []),
+        location_intro=raw.get("location_intro", ""),
+        team_size=raw.get("team_size", ""),
+        intensity=raw.get("intensity", "★"),
+        difficulty=raw.get("difficulty", "★"),
+        fun_rating=raw.get("fun_rating", "★★★★★"),
+        scenery_rating=raw.get("scenery_rating", "★★★★★"),
+        distance=raw.get("distance", ""),
+        elevation=raw.get("elevation", ""),
+        duration=raw.get("duration", ""),
+        notes=raw.get("notes", []),
+        itinerary=itinerary,
+        leader_profiles=leader_profiles,
+        leader_contacts=leader_contacts,
+        price_normal=str(raw.get("price_normal", "")),
+        price_member=str(raw.get("price_member", "")),
+        member_rule=raw.get("member_rule", ""),
+        share_rule=raw.get("share_rule", ""),
+        fee_included=raw.get("fee_included", []),
+        fee_excluded=raw.get("fee_excluded", []),
+        signup_deadline=raw.get("signup_deadline", ""),
+        signup_note=raw.get("signup_note", ""),
+        payment_hours=raw.get("payment_hours", "24小时"),
+        refund_policy=raw.get("refund_policy", []),
+        extra_requirements=raw.get("extra_requirements", ""),
+    )

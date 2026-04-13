@@ -1,0 +1,231 @@
+{# 提取结果预览 + 缺失字段补全表单 #}
+{# 这是一个 HTMX 片段，会被插入到 #main-content 中 #}
+
+<div class="card">
+  <h2>提取结果 — {{ filename }}</h2>
+  <div style="display: flex; gap: 0.5rem; margin-bottom: 1rem;">
+    <span class="badge badge-{{ 'success' if result.is_complete else 'danger' }}">
+      {{ '信息完整' if result.is_complete else '有缺失字段' }}
+    </span>
+    <span class="badge badge-warning">来源: {{ result.source_format }}</span>
+  </div>
+
+  {# 字段状态总览 #}
+  <div class="field-status">
+    {% for key, meta in field_meta.items() %}
+      {% set is_missing_req = key in result.missing_field_keys() and meta.get('required') %}
+      {% set is_missing_opt = key in result.missing_field_keys() and not meta.get('required') %}
+      {% if is_missing_req %}
+        <span class="field-tag missing">✗ {{ meta.label }}</span>
+      {% elif is_missing_opt %}
+        <span class="field-tag optional">○ {{ meta.label }}</span>
+      {% else %}
+        <span class="field-tag filled">✓ {{ meta.label }}</span>
+      {% endif %}
+    {% endfor %}
+  </div>
+</div>
+
+{# 已提取数据预览 #}
+<div class="card">
+  <h2>已提取数据</h2>
+  <details>
+    <summary style="cursor: pointer; font-size: 0.875rem; color: var(--text-muted); margin-bottom: 0.5rem;">
+      查看 YAML 原文
+    </summary>
+    <div class="yaml-preview">{{ result.yaml_text }}</div>
+  </details>
+
+  {# 关键字段快速预览 #}
+  <div style="margin-top: 1rem;">
+    {% if result.data.get('topic') %}
+    <div style="margin-bottom: 0.5rem;">
+      <strong>主题:</strong> {{ result.data.topic }}
+    </div>
+    {% endif %}
+    {% if result.data.get('location') %}
+    <div style="margin-bottom: 0.5rem;">
+      <strong>地点:</strong> {{ result.data.location }}
+    </div>
+    {% endif %}
+    {% if result.data.get('date') %}
+    <div style="margin-bottom: 0.5rem;">
+      <strong>时间:</strong> {{ result.data.date }}
+    </div>
+    {% endif %}
+    {% if result.data.get('highlights') %}
+    <div style="margin-bottom: 0.5rem;">
+      <strong>亮点:</strong>
+      <ul style="padding-left: 1.25rem; margin-top: 0.25rem;">
+        {% for h in result.data.highlights %}
+        <li style="font-size: 0.875rem;">{{ h }}</li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+{# 缺失字段补全表单 #}
+{% set missing_keys = result.missing_field_keys() %}
+{% if missing_keys %}
+<div class="card">
+  <h2>补全信息</h2>
+  <p style="font-size: 0.875rem; color: var(--text-muted); margin-bottom: 1rem;">
+    以下字段未能从文件中提取到，请手动填写。标 <span style="color: var(--danger);">*</span> 为必填。
+  </p>
+
+  <form hx-post="/supplement"
+        hx-target="#main-content"
+        hx-swap="innerHTML"
+        hx-indicator="#supplement-btn">
+    <input type="hidden" name="session_id" value="{{ session_id }}">
+
+    {% for key in missing_keys %}
+      {% set meta = field_meta.get(key, {}) %}
+      {% if meta %}
+      <div class="form-group">
+        <label for="field-{{ key }}" class="{{ 'required' if meta.get('required') }}">
+          {{ meta.label }}
+        </label>
+
+        {% if meta.type == 'text' %}
+          <input type="text" id="field-{{ key }}" name="{{ key }}"
+                 placeholder="请输入{{ meta.label }}"
+                 value="{{ result.data.get(key, '') }}">
+
+        {% elif meta.type == 'textarea' %}
+          <textarea id="field-{{ key }}" name="{{ key }}"
+                    placeholder="请输入{{ meta.label }}"
+                    rows="3">{{ result.data.get(key, '') }}</textarea>
+
+        {% elif meta.type == 'list' %}
+          <div class="list-editor">
+            <textarea id="field-{{ key }}" name="{{ key }}"
+                      placeholder="每行一条，例如：&#10;沿溪流徒步进村&#10;山脚露营看星星"
+                      rows="4">{% for item in result.data.get(key, []) %}{{ item }}{% if not loop.last %}
+{% endif %}{% endfor %}</textarea>
+            <div class="form-hint">每行一条</div>
+          </div>
+
+        {% elif meta.type == 'object_list' %}
+          <div class="object-list-editor" id="editor-{{ key }}">
+            {% set fields = meta.get('fields', {}) %}
+            {% set existing = result.data.get(key, []) %}
+            {% if existing %}
+              {% for item in existing %}
+              <div class="item">
+                {% for fk, fl in fields.items() %}
+                <input type="text" placeholder="{{ fl }}"
+                       data-field="{{ fk }}"
+                       value="{{ item.get(fk, '') }}">
+                {% endfor %}
+                <button type="button" class="remove-btn" onclick="this.parentElement.remove(); updateObjectList('{{ key }}')">✕</button>
+              </div>
+              {% endfor %}
+            {% else %}
+              <div class="item">
+                {% for fk, fl in fields.items() %}
+                <input type="text" placeholder="{{ fl }}" data-field="{{ fk }}">
+                {% endfor %}
+                <button type="button" class="remove-btn" onclick="this.parentElement.remove(); updateObjectList('{{ key }}')">✕</button>
+              </div>
+            {% endif %}
+            <button type="button" class="add-btn"
+                    onclick="addObjectItem('{{ key }}', {{ fields | tojson }})">
+              + 添加一条
+            </button>
+            <input type="hidden" name="{{ key }}" id="hidden-{{ key }}" value="[]">
+          </div>
+
+        {% endif %}
+      </div>
+      {% endif %}
+    {% endfor %}
+
+    <hr>
+    <div style="display: flex; justify-content: space-between; align-items: center;">
+      <a href="/" style="font-size: 0.875rem; color: var(--text-muted);">重新上传</a>
+      <button type="submit" class="btn btn-primary" id="supplement-btn">
+        <span class="btn-text">提交补全</span>
+        <span class="htmx-indicator"><span class="spinner"></span> 处理中...</span>
+      </button>
+    </div>
+  </form>
+</div>
+
+{% else %}
+{# 没有缺失字段，直接显示确认 #}
+<div class="card">
+  <h2>信息完整，可以生成</h2>
+  <form hx-post="/generate-article"
+        hx-target="#main-content"
+        hx-swap="innerHTML"
+        hx-indicator="#gen-btn">
+    <input type="hidden" name="session_id" value="{{ session_id }}">
+    <input type="hidden" name="preset" value="hiking">
+    <div style="display: flex; justify-content: space-between; align-items: center;">
+      <a href="/" style="font-size: 0.875rem; color: var(--text-muted);">重新上传</a>
+      <button type="submit" class="btn btn-primary" id="gen-btn">
+        <span class="btn-text">生成文章</span>
+        <span class="htmx-indicator"><span class="spinner"></span> AI 正在生成...</span>
+      </button>
+    </div>
+  </form>
+</div>
+{% endif %}
+
+<script>
+  // 对象列表编辑器
+  function addObjectItem(key, fields) {
+    const editor = document.getElementById('editor-' + key);
+    const addBtn = editor.querySelector('.add-btn');
+    const item = document.createElement('div');
+    item.className = 'item';
+    let html = '';
+    for (const [fk, fl] of Object.entries(fields)) {
+      html += `<input type="text" placeholder="${fl}" data-field="${fk}">`;
+    }
+    html += `<button type="button" class="remove-btn" onclick="this.parentElement.remove(); updateObjectList('${key}')">✕</button>`;
+    item.innerHTML = html;
+    editor.insertBefore(item, addBtn);
+    updateObjectList(key);
+  }
+
+  function updateObjectList(key) {
+    const editor = document.getElementById('editor-' + key);
+    const hidden = document.getElementById('hidden-' + key);
+    const items = editor.querySelectorAll('.item');
+    const result = [];
+    items.forEach(item => {
+      const obj = {};
+      item.querySelectorAll('input[data-field]').forEach(input => {
+        obj[input.dataset.field] = input.value;
+      });
+      // 至少有一个字段非空才加入
+      if (Object.values(obj).some(v => v.trim() !== '')) {
+        result.push(obj);
+      }
+    });
+    hidden.value = JSON.stringify(result);
+  }
+
+  // 表单提交前同步所有对象列表
+  document.querySelectorAll('form').forEach(form => {
+    form.addEventListener('htmx:configRequest', function() {
+      document.querySelectorAll('.object-list-editor').forEach(editor => {
+        const key = editor.id.replace('editor-', '');
+        updateObjectList(key);
+      });
+    });
+  });
+
+  // 输入时实时同步
+  document.querySelectorAll('.object-list-editor input[data-field]').forEach(input => {
+    input.addEventListener('input', function() {
+      const editor = this.closest('.object-list-editor');
+      const key = editor.id.replace('editor-', '');
+      updateObjectList(key);
+    });
+  });
+</script>

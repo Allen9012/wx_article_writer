@@ -1,0 +1,70 @@
+{# 确认页：所有字段已齐全，确认后生成 #}
+
+<div class="card">
+  <h2>确认信息</h2>
+  <span class="badge badge-success">所有必填字段已完整</span>
+
+  <div style="margin-top: 1rem;">
+    <div style="margin-bottom: 0.5rem;">
+      <strong>主题:</strong> {{ result.data.get('topic', '') }}
+    </div>
+    <div style="margin-bottom: 0.5rem;">
+      <strong>地点:</strong> {{ result.data.get('location', '') }}
+    </div>
+    <div style="margin-bottom: 0.5rem;">
+      <strong>时间:</strong> {{ result.data.get('date', '') }}
+    </div>
+    {% if result.data.get('highlights') %}
+    <div style="margin-bottom: 0.5rem;">
+      <strong>亮点:</strong>
+      <ul style="padding-left: 1.25rem; margin-top: 0.25rem;">
+        {% for h in result.data.highlights %}
+        <li style="font-size: 0.875rem;">{{ h }}</li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+    {% if result.data.get('price_normal') %}
+    <div style="margin-bottom: 0.5rem;">
+      <strong>常规价:</strong> {{ result.data.price_normal }}
+    </div>
+    {% endif %}
+    {% if result.data.get('signup_deadline') %}
+    <div style="margin-bottom: 0.5rem;">
+      <strong>报名截止:</strong> {{ result.data.signup_deadline }}
+    </div>
+    {% endif %}
+    {% if result.data.get('leader_profiles') %}
+    <div style="margin-bottom: 0.5rem;">
+      <strong>领队:</strong>
+      {% for lp in result.data.leader_profiles %}
+        {{ lp.get('name', '') }}{% if lp.get('tagline') %}（{{ lp.tagline }}）{% endif %}{% if not loop.last %}、{% endif %}
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+
+  <details style="margin-top: 1rem;">
+    <summary style="cursor: pointer; font-size: 0.875rem; color: var(--text-muted);">
+      查看完整 YAML
+    </summary>
+    <div class="yaml-preview">{{ result.yaml_text }}</div>
+  </details>
+</div>
+
+<div class="card">
+  <form hx-post="/generate-article"
+        hx-target="#main-content"
+        hx-swap="innerHTML"
+        hx-indicator="#gen-btn">
+    <input type="hidden" name="session_id" value="{{ session_id }}">
+    <input type="hidden" name="preset" value="hiking">
+    <div style="display: flex; justify-content: space-between; align-items: center;">
+      <a href="/" style="font-size: 0.875rem; color: var(--text-muted);">重新上传</a>
+      <button type="submit" class="btn btn-primary" id="gen-btn">
+        <span class="btn-text">生成文章</span>
+        <span class="htmx-indicator"><span class="spinner"></span> AI 正在生成，请稍候...</span>
+      </button>
+    </div>
+  </form>
+</div>
