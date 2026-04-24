@@ -25,3 +25,10 @@ output/*.md
 
 # Ruff cache
 .ruff_cache/
+
+# 本地素材文件和提取结果（不入库）
+*.pdf
+*_extracted.yaml
+
+# macOS
+.DS_Store
